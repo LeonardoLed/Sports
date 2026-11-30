@@ -19,7 +19,7 @@
   function fromRow(r){
     const d = new Date(String(r.match_date)+'T12:00:00');
     return {
-      id:r.id, team:r.tracked_team_id, dia:d.getDate(), mes:d.getMonth()+1,
+      id:r.id, team:r.tracked_team_id, dia:d.getDate(), mes:d.getMonth()+1, year:d.getFullYear(),
       rival:r.rival, rivalCountry:r.rival_country || '', torneo:r.competition,
       fase:r.phase || '', estadio:r.stadium || '', ciudad:r.city || '', sede:'',
       venueSide:r.venue_side, gf:r.goals_for, gc:r.goals_against, resultado:r.result,

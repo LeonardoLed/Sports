@@ -37,9 +37,9 @@ test('semana 20 no se traslapa con la 21',()=>{
   assert.strictEqual(n,0);
 });
 test('un torneo perdido sin final queda como eliminado',()=>{
-  const t=run(`buildTournamentLedger().find(t=>t.team==='real_madrid'&&t.torneo==='Copa del Rey')`);
+  const t=run(`buildTournamentLedger().find(t=>t.team==='real_madrid'&&t.torneo==='Copa del Rey 2025-2026')`);
   assert.strictEqual(t.outcome,'eliminado');
-  assert.strictEqual(run(`outcomeLabel(buildTournamentLedger().find(t=>t.torneo==='La Liga'))`),'Torneo perdido');
+  assert.strictEqual(run(`outcomeLabel(buildTournamentLedger().find(t=>t.torneo==='La Liga 2025-2026'))`),'Torneo perdido');
 });
 test('cada equipo y torneo cuenta una vez (Mundial = 2 torneos)',()=>{
   assert.strictEqual(run(`buildTournamentLedger().filter(t=>/Mundial/.test(t.torneo)).length`),2);
@@ -51,7 +51,7 @@ test('amistosos y fechas FIFA no son torneos',()=>{
 });
 test('final ganada por penales (empate a 90) cuenta como título',()=>{
   run(`load(SEED_MATCHES.concat([{id:'f1',team:'pumas',dia:9,mes:8,rival:'Y',torneo:'Copa X',fase:'Gran Final',gf:1,gc:1,venueSide:'home',titleDecision:true,titleStatus:'ganado',titleWon:true}]))`);
-  assert.strictEqual(run(`buildTournamentLedger().find(t=>t.torneo==='Copa X').outcome`),'campeon');
+  assert.strictEqual(run(`buildTournamentLedger().find(t=>/^Copa X/.test(t.torneo)).outcome`),'campeon');
   run('load(SEED_MATCHES)');
 });
 test('dayOfYear no acepta fechas imposibles',()=>{
@@ -70,4 +70,87 @@ test('ubicación: México = América del Norte, salvo en el Mundial (federación
   assert.strictEqual(run(`originLabel('Corea del Sur','Copa Mundial FIFA USA-MEX-CAN 2026')`),'AFC');
   assert.strictEqual(run(`originLabel('NFC Este','NFL Temporada')`),'NFC Este');
   assert.strictEqual(run(`originLabel('—','x')`),'');
+});
+
+const label=(torneo,mes,year)=>run(`withSeason(canonicalTournamentName(${JSON.stringify(torneo)}),{mes:${mes},year:${year}})`);
+test('temporada: antes de agosto es la que empezó el año anterior',()=>{
+  assert.strictEqual(label('La Liga',3,2026),'La Liga 2025-2026');
+  assert.strictEqual(label('La Liga',7,2026),'La Liga 2025-2026');
+  assert.strictEqual(label('La Liga',8,2026),'La Liga 2026-2027');
+  assert.strictEqual(label('La Liga',11,2026),'La Liga 2026-2027');
+  assert.strictEqual(label('La Liga',1,2027),'La Liga 2026-2027');
+});
+test('temporada: ejemplos del usuario',()=>{
+  assert.strictEqual(label('UEFA Champions League',11,2026),'UEFA Champions League 2026-2027');
+  assert.strictEqual(label('NFL Temporada',9,2026),'NFL Temporada 2026-2027');
+  assert.strictEqual(label('NFL Temporada',1,2026),'NFL Temporada 2025-2026');
+});
+test('erratas conocidas se corrigen (NFL Temporadda, UEFA Championn League)',()=>{
+  assert.strictEqual(label('NFL Temporadda',9,2026),'NFL Temporada 2026-2027');
+  assert.strictEqual(label('UEFA Championn League',11,2026),'UEFA Champions League 2026-2027');
+  assert.strictEqual(label('UEFA Championn League 2025-2026',1,2026),'UEFA Champions League 2025-2026');
+});
+test('torneos de año calendario llevan solo el año',()=>{
+  assert.strictEqual(label('CONCACAF Champions Cup',2,2026),'CONCACAF Champions Cup 2026');
+  assert.strictEqual(label('Partido de Preparación',10,2026),'Partido de Preparación 2026');
+  assert.strictEqual(label('Fecha FIFA',11,2026),'Fecha FIFA 2026');
+});
+test('el etiquetado es idempotente y respeta nombres con año',()=>{
+  assert.strictEqual(label('La Liga 2025-2026',11,2026),'La Liga 2025-2026');
+  assert.strictEqual(label('Liga BBVA MX Clausura 2026',3,2026),'Liga BBVA MX Clausura 2026');
+  assert.strictEqual(label('Sin competición',3,2026),'Sin competición');
+});
+test('todos los torneos de los datos semilla llevan año',()=>{
+  const sinAnio=run(`matches.filter(m=>!hasYear(m.torneo)).map(m=>m.torneo).join('|')`);
+  assert.strictEqual(sinAnio,'');
+});
+test('seasonOfName extrae la temporada del nombre',()=>{
+  assert.strictEqual(run(`seasonOfName('La Liga 2025-2026')`),'2025-2026');
+  assert.strictEqual(run(`seasonOfName('Copa Mundial FIFA USA-MEX-CAN 2026')`),'2026');
+  assert.strictEqual(run(`seasonOfName('La Liga')`),'');
+});
+test('La Liga de agosto 2026 en adelante NO se mezcla con la 2025-2026',()=>{
+  run(`load(SEED_MATCHES.concat([{id:'ll1',team:'real_madrid',dia:23,mes:8,year:2026,rival:'X',torneo:'La Liga',fase:'Jornada 1',gf:1,gc:0,venueSide:'home'}]))`);
+  const n=run(`buildTournamentLedger().filter(t=>t.team==='real_madrid'&&/^La Liga/.test(t.torneo)).map(t=>t.torneo).sort().join('|')`);
+  assert.strictEqual(n,'La Liga 2025-2026|La Liga 2026-2027');
+  run('load(SEED_MATCHES)');
+});
+
+const y2027=`{id:'y1',team:'real_madrid',dia:10,mes:1,year:2027,rival:'X',torneo:'La Liga',fase:'Jornada 20',gf:2,gc:0,venueSide:'home'},{id:'y2',team:'cowboys',dia:12,mes:9,year:2027,rival:'Z',torneo:'NFL Temporada',fase:'Week 1',gf:10,gc:20,venueSide:'away'}`;
+test('año: sin año elegido cuenta todo; con año elegido solo ese año',()=>{
+  run(`load(SEED_MATCHES.concat([${y2027}])); setYearScope('all')`);
+  assert.strictEqual(run('overallStats().all.pj'),108);
+  run(`setYearScope('2027')`);
+  assert.strictEqual(run('overallStats().all.pj'),2);
+  assert.strictEqual(run('overallStats().football.pj'),1);          // solo el de Real Madrid
+  assert.strictEqual(run('overallStats().nfl.pj'),1);
+  run(`setYearScope('2026')`);
+  assert.strictEqual(run('overallStats().all.pj'),106);
+  assert.strictEqual(run('statsForTeam("real_madrid").pj'),30);
+  run(`setYearScope('all'); load(SEED_MATCHES)`);
+});
+test('año: los torneos y las semanas siguen el año elegido',()=>{
+  run(`load(SEED_MATCHES.concat([${y2027}])); setYearScope('2027')`);
+  assert.strictEqual(run(`buildTournamentLedger().map(t=>t.torneo).sort().join('|')`),'La Liga 2026-2027|NFL Temporada 2027-2028'.replace('2027-2028','2027-2028'));
+  assert.strictEqual(run('buildWeeklyData().reduce((a,w)=>a+w.pj,0)'),2);
+  run(`setYearScope('all')`);
+  // con varios años, la misma semana de años distintos NO se mezcla
+  const s=run(`buildWeeklyData().filter(w=>w.pj>0).map(w=>w.key.split('_')[0]).filter((v,i,a)=>a.indexOf(v)===i).join(',')`);
+  assert.strictEqual(s,'2026,2027');
+  run(`setYearScope('all'); load(SEED_MATCHES)`);
+});
+test('año: temporadas que cruzan de año se ven en curso hasta que cierran',()=>{
+  run(`load(SEED_MATCHES.concat([{id:'q1',team:'real_madrid',dia:30,mes:8,year:2026,rival:'A',torneo:'La Liga',fase:'Jornada 1',gf:1,gc:0,venueSide:'home'},{id:'q2',team:'real_madrid',dia:10,mes:5,year:2027,rival:'B',torneo:'La Liga',fase:'Jornada 36',gf:0,gc:1,venueSide:'home',titleDecision:true,titleStatus:'eliminado'}])); setYearScope('2026')`);
+  assert.strictEqual(run(`buildTournamentLedger().find(t=>t.torneo==='La Liga 2026-2027').outcome`),'en_curso');
+  run(`setYearScope('2027')`);
+  assert.strictEqual(run(`buildTournamentLedger().find(t=>t.torneo==='La Liga 2026-2027').outcome`),'eliminado');
+  run(`setYearScope('all'); load(SEED_MATCHES)`);
+});
+test('NFL Temporada 2025-2026 quedó como torneo perdido',()=>{
+  const t=run(`buildTournamentLedger().find(t=>t.team==='cowboys')`);
+  assert.strictEqual(t.torneo,'NFL Temporada 2025-2026');
+  assert.strictEqual(t.outcome,'eliminado');
+  assert.strictEqual(run(`outcomeLabel(buildTournamentLedger().find(t=>t.team==='cowboys'))`),'Torneo perdido');
+  assert.strictEqual(run(`honoursFromLedger(buildTournamentLedger()).inProgress`),0);
+  assert.strictEqual(run(`honoursFromLedger(buildTournamentLedger()).eliminated`),7);
 });

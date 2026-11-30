@@ -40,9 +40,44 @@ Un torneo es la pareja (equipo, nombre de torneo). Su estado se deduce del parti
 
 No requiere cambios de esquema. Se marca desde **Gestión → Estado de los torneos** (sin necesidad de una final) o al capturar un marcador con "Este partido cerró el torneo".
 
-## Correcciones de datos
+## Temporadas (todo torneo lleva año)
 
-Ejecuta `supabase/fix_results_and_week20.sql` una vez en el SQL Editor de Supabase.
+Cada torneo se muestra con su temporada, para poder hacer estadísticas por año:
+
+- **Temporada europea / de liga** (La Liga, Champions, NFL, Copa del Rey…): del 1 de agosto al 31 de julio. Antes de agosto pertenece a la temporada que empezó el año anterior (La Liga en marzo de 2026 es `La Liga 2025-2026`; en septiembre de 2026, `La Liga 2026-2027`).
+- **Año calendario** (Mundial, Clausura/Apertura, CONCACAF Champions Cup, Leagues Cup, amistosos, Fecha FIFA): solo el año, `2026`.
+- Si el nombre ya trae año no se toca. Las erratas conocidas (`NFL Temporadda`, `UEFA Championn League`) se corrigen solas.
+- El etiquetado se aplica al leer los datos y al guardar desde Gestión, así que el sitio se ve bien aunque la base aún no esté actualizada. La regla vive en `core/state.js` (`withSeason`).
+
+## Selector de año
+
+En la barra superior hay un botón **Año** (2026, 2027… o Todos). Filtra por año calendario del partido y afecta todo: portada, equipos, estadísticas, torneos, semanas, bitácora y NFL.
+
+- Por omisión abre en el año más reciente con partidos.
+- Un torneo se ve "como estaba al terminar ese año": La Liga 2026-2027 aparece en curso en 2026 y cerrada en 2027 si su cierre cae ese año.
+- Con "Todos" las semanas de distintos años no se mezclan (`Semana 5 · 2027`).
+- Las semanas deportivas se definen por día y mes y se reutilizan cada año; las que falten por definir se dan de alta en Gestión.
+- La página de Gestión nunca filtra por año.
+
+## Logos homologados
+
+Todos los logos (`logos/equipos`, `logos/rivales`, `logos/torneos`) están en un lienzo transparente cuadrado de 192×192, recortados y escalados para tener un peso visual parecido. Al agregar un logo nuevo:
+
+```bash
+python3 tools/normalize_logos.py logos/rivales/nuevo.png   # requiere: pip install pillow
+```
+
+## Gestión
+
+- **Editar partidos**: en el panel "Partidos" se busca un partido y **Editar** lo carga en el formulario; al guardar se actualiza la base de datos.
+- **Estado de los torneos**: marcar campeón, subcampeón, eliminado o en curso sin necesidad de una final.
+
+## Correcciones de datos (Supabase)
+
+Ejecutar en el SQL Editor, una sola vez cada uno:
+
+1. `supabase/fix_results_and_week20.sql`: resultado de cada partido según su marcador y fin de la semana 20.
+2. `supabase/fix_nombres_y_temporadas.sql`: erratas de torneo, fase del AEK Atenas y temporada en todos los nombres.
 
 ## Respaldo
 

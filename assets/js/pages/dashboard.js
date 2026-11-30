@@ -1,16 +1,19 @@
 /* Controlador de la página pública (index.html). Solo lectura. */
 
-const HONOURS_PAGE = 8;
-let honoursExpanded = false;
+const HONOURS_PAGE = 12;
+let honoursVisible = HONOURS_PAGE;
+let honourFilter = 'all';       // all | podio | en_curso | perdidos
+let honourSeason = 'all';
+let honourOrder = 'asc';        // asc = cronológico
 const weeklySeriesState = {g:true, e:true, p:true, pct:true};
 
 function pctText(n,total){ return total ? Math.round(n/total*100) : 0; }
 
 /* ---------- hero ---------- */
 function renderHero(){
-  const r = recordOf(matches);
+  const r = recordOf(scopedMatches());
   const teams = Object.keys(TEAMS).length;
-  document.getElementById('heroEyebrow').textContent = `Temporada 2026 · ${teams} equipos`;
+  document.getElementById('heroEyebrow').textContent = `${getYearScope()==='all'?'Todos los años':'Año '+getYearScope()} · ${teams} equipos`;
   document.getElementById('heroRecord').innerHTML = `
     <div class="rec"><div class="rec__num">${r.pj}</div><div class="rec__label">Jugados</div></div>
     <div class="rec rec--win"><div class="rec__num">${r.pg}</div><div class="rec__label">Ganados</div><div class="rec__pct">${pctText(r.pg,r.pj)}%</div></div>
@@ -18,7 +21,7 @@ function renderHero(){
     <div class="rec rec--loss"><div class="rec__num">${r.pp}</div><div class="rec__label">Perdidos</div><div class="rec__pct">${pctText(r.pp,r.pj)}%</div></div>`;
   document.getElementById('heroBar').innerHTML = r.pj
     ? `<span class="w" style="width:${r.pg/r.pj*100}%"></span><span class="d" style="width:${r.pe/r.pj*100}%"></span><span class="l" style="width:${r.pp/r.pj*100}%"></span>` : '';
-  const last = matches.slice().sort((a,b)=>byDateDesc(a,b)||String(b.id).localeCompare(String(a.id))).slice(0,8);
+  const last = scopedMatches().slice().sort((a,b)=>byDateDesc(a,b)||String(b.id).localeCompare(String(a.id))).slice(0,8);
   document.getElementById('heroTicker').innerHTML = last.map(m=>`
     <div class="tick tick--${resClass(m.resultado)}" title="${escapeAttr(TEAMS[m.team].name)} vs ${escapeAttr(m.rival)} · ${escapeAttr(m.torneo||'')}">
       ${teamLogoSlot(m.team)}
@@ -80,30 +83,50 @@ function renderStats(){
 }
 
 /* ---------- torneos ---------- */
+const HONOUR_FILTERS = [
+  {id:'all',      label:'Todos',                       test:()=>true,                                         tone:''},
+  {id:'podio',    label:'Títulos y subcampeonatos',    test:t=>t.outcome==='campeon'||t.outcome==='subcampeon', tone:'gold'},
+  {id:'en_curso', label:'Torneos en juego',            test:t=>t.outcome==='en_curso',                        tone:'win'},
+  {id:'perdidos', label:'Torneos perdidos',            test:t=>t.outcome==='eliminado',                       tone:'loss'},
+];
 function renderHonours(){
-  const ledger = buildTournamentLedger();
-  const h = honoursFromLedger(ledger);
-  document.getElementById('ledgerSummary').innerHTML = `
-    <div class="gold"><b>${h.titles}</b><span>Títulos</span></div>
-    <div><b>${h.runners}</b><span>Subcampeonatos</span></div>
-    <div class="loss"><b>${h.eliminated}</b><span>Torneos perdidos</span></div>
-    <div><b>${h.inProgress}</b><span>En juego</span></div>`;
+  const all = buildTournamentLedger();
 
-  const shown = honoursExpanded ? ledger : ledger.slice(0,HONOURS_PAGE);
+  // temporadas disponibles (de más nueva a más antigua)
+  const seasons = [...new Set(all.map(t=>seasonOfName(t.torneo)).filter(Boolean))].sort().reverse();
+  const seasonSel = document.getElementById('honourSeason');
+  seasonSel.innerHTML = '<option value="all">Todas las temporadas</option>' + seasons.map(s=>`<option value="${escapeAttr(s)}">${escapeHtml(s)}</option>`).join('');
+  if(!seasons.includes(honourSeason)) honourSeason='all';
+  seasonSel.value = honourSeason;
+  document.getElementById('honourOrder').value = honourOrder;
+
+  // los botones cuentan sobre la temporada elegida
+  const inSeason = honourSeason==='all' ? all : all.filter(t=>seasonOfName(t.torneo)===honourSeason);
+  document.getElementById('honourChips').innerHTML = HONOUR_FILTERS.map(f=>{
+    const n = inSeason.filter(f.test).length;
+    return `<button type="button" class="chip chip--count${honourFilter===f.id?' is-active':''}${f.tone?' tone-'+f.tone:''}" data-filter="${f.id}">${escapeHtml(f.label)}<b>${n}</b></button>`;
+  }).join('');
+  document.querySelectorAll('#honourChips .chip').forEach(c=>c.addEventListener('click',()=>{
+    honourFilter=c.dataset.filter; honoursVisible=HONOURS_PAGE; renderHonours();
+  }));
+
+  const active = HONOUR_FILTERS.find(f=>f.id===honourFilter) || HONOUR_FILTERS[0];
+  const list = inSeason.filter(active.test).sort((a,b)=> honourOrder==='asc' ? a.sortDate-b.sortDate : b.sortDate-a.sortDate);
+  const shown = list.slice(0,honoursVisible);
   const grid = document.getElementById('honourGrid');
-  if(!ledger.length){ grid.innerHTML='<p class="muted">Todavía no hay torneos registrados.</p>'; }
+
+  if(!list.length){ grid.innerHTML='<p class="muted">No hay torneos con este filtro.</p>'; }
   else grid.innerHTML = shown.map(t=>{
     const team = TEAMS[t.team], comp = tournamentLogoFor(t.torneo);
     const label = outcomeLabel(t);
-    const c = t.closing;
+    const c = t.closing, l = t.last;
     const lines = [];
     if(c){
       lines.push(`<div class="line vs-line"><span>${escapeHtml(c.fase||'—')} · vs</span>${rivalLogoSlot(c.rival)}<span>${escapeHtml(c.rival)}</span></div>`);
-      lines.push(`<div class="line"><span class="honour__score">${formatMatchScore(c).replace(/<small>.*?<\/small>/g,'')}</span><span class="muted">${c.dia} ${MONTHS[c.mes]}</span></div>`);
+      lines.push(`<div class="line"><span class="honour__score">${formatMatchScore(c).replace(/<small>.*?<\/small>/g,'')}</span><span class="muted">${c.dia} ${MONTHS[c.mes]} ${c.year}</span></div>`);
     }else{
-      const l = t.last;
       lines.push(`<div class="line vs-line"><span>Último: ${escapeHtml(l.fase||'—')} · vs</span>${rivalLogoSlot(l.rival)}<span>${escapeHtml(l.rival)}</span></div>`);
-      lines.push(`<div class="line"><span class="muted">${l.dia} ${MONTHS[l.mes]}</span></div>`);
+      lines.push(`<div class="line"><span class="muted">${l.dia} ${MONTHS[l.mes]} ${l.year}</span></div>`);
     }
     lines.push(`<div class="line muted">${t.record.pj} PJ · ${t.record.pg} G · ${t.record.pe} E · ${t.record.pp} P</div>`);
     return `<article class="honour is-${t.outcome}">
@@ -115,8 +138,8 @@ function renderHonours(){
   }).join('');
 
   const btn = document.getElementById('honoursMoreBtn');
-  btn.classList.toggle('hidden', ledger.length<=HONOURS_PAGE);
-  btn.textContent = honoursExpanded ? 'Ver menos' : `Ver todos los torneos (${ledger.length})`;
+  btn.classList.toggle('hidden', list.length<=honoursVisible);
+  btn.textContent = `Ver más (${Math.max(0,list.length-honoursVisible)})`;
 }
 
 /* ---------- semanas ---------- */
@@ -188,7 +211,7 @@ function isDomesticMatch(m){
 }
 function populateCompetitionFilter(){
   const sel=document.getElementById('competitionFilter'), current=sel.value||'all';
-  const names=[...new Set(matches.filter(isFootballMatch).map(m=>m.torneo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+  const names=[...new Set(scopedMatches().filter(isFootballMatch).map(m=>m.torneo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
   sel.innerHTML='<option value="all">Todas las competiciones</option>'+names.map(n=>`<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('');
   sel.value=names.includes(current)?current:'all';
 }
@@ -200,6 +223,7 @@ function renderChips(){
     activeTeamFilter=c.dataset.team; matchTableVisible=PAGE_SIZE; renderTeams(); renderChips(); renderMatchTable();
   }));
 }
+function dateLabel(m){ return `${m.dia} ${MONTHS[m.mes]||''}${scopeHasManyYears()?' '+m.year:''}`; }
 function ledgerTeamCell(name,origin,m){
   const followed = name===TEAMS[m.team]?.name;
   const sub = m.internacional===true && origin && origin!=='—' ? originLabel(origin,m.torneo) : '';
@@ -213,7 +237,7 @@ function renderMatchTable(){
   const scope=document.getElementById('scopeFilter').value;
   const titleMode=document.getElementById('titleFilter').value;
 
-  const rows=matches.filter(m=>isFootballMatch(m)
+  const rows=scopedMatches().filter(m=>isFootballMatch(m)
     && (activeTeamFilter==='all'||m.team===activeTeamFilter)
     && (comp==='all'||m.torneo===comp)
     && (scope==='all'||(scope==='domestic'?isDomesticMatch(m):!isDomesticMatch(m)))
@@ -221,7 +245,7 @@ function renderMatchTable(){
     && (!q||`${m.localName} ${m.visitName} ${m.originLocal} ${m.originVisit} ${m.estadio||''} ${m.ciudad||''} ${m.torneo} ${m.fase}`.toLowerCase().includes(q))
   ).sort(sortMode==='recent'?byDateDesc:byDateAsc);
 
-  const total=matches.filter(isFootballMatch).length;
+  const total=scopedMatches().filter(isFootballMatch).length;
   document.getElementById('ledgerTotal').textContent=`${total} partidos de fútbol registrados`;
   const countEl=document.getElementById('matchTableCount'), moreBtn=document.getElementById('verMasBtn');
   if(!rows.length){
@@ -234,7 +258,7 @@ function renderMatchTable(){
 
   body.innerHTML=visible.map(m=>`<tr>
     <td><span class="dot-team" style="--c:${escapeAttr(teamStripe(TEAMS[m.team]||{}))}" title="${escapeAttr(TEAMS[m.team]?.name||'')}"></span></td>
-    <td class="date">${escapeHtml(m.dia)} ${escapeHtml(MONTHS[m.mes]||'')}</td>
+    <td class="date">${escapeHtml(dateLabel(m))}</td>
     <td>${ledgerTeamCell(m.localName,m.originLocal,m)}</td>
     <td class="score">${formatMatchScore(m)}</td>
     <td>${ledgerTeamCell(m.visitName,m.originVisit,m)}</td>
@@ -244,14 +268,14 @@ function renderMatchTable(){
 }
 function renderNflTable(){
   const body=document.getElementById('nflTableBody');
-  const rows=matches.filter(isNflMatch).sort(byDateDesc);
+  const rows=scopedMatches().filter(isNflMatch).sort(byDateDesc);
   if(!rows.length){ body.innerHTML='<tr><td class="empty" colspan="7">No hay partidos de NFL registrados todavía.</td></tr>'; return; }
   body.innerHTML=rows.map(m=>{
     const away=m.venueSide==='away';
     const origin=away?m.originLocal:m.originVisit;
     return `<tr>
       <td>${teamLogoSlot(m.team)}</td>
-      <td class="date">${m.dia} ${MONTHS[m.mes]}</td>
+      <td class="date">${escapeHtml(dateLabel(m))}</td>
       <td>${rivalCellHtml(m.rival, m.internacional===true?originLabel(origin,m.torneo):'')}</td>
       <td class="${venueLabel(m)==='—'?'muted':''}">${escapeHtml(venueLabel(m))}</td>
       <td>${escapeHtml(m.torneo)}${m.fase?' · '+escapeHtml(m.fase):''}</td>
@@ -276,7 +300,31 @@ function initScrollSpy(){
   map.forEach((_,id)=>{ const s=document.getElementById(id); if(s) io.observe(s); });
 }
 
+/* ---------- selector de año ---------- */
+const YEAR_KEY='ratiosports_year';
+function initYearScope(){
+  const years=availableYears();
+  let saved=null; try{ saved=localStorage.getItem(YEAR_KEY); }catch(e){}
+  // por omisión: el año más reciente con partidos (el "actual")
+  const start = saved==='all' || years.map(String).includes(saved) ? saved : String(years[0]||'all');
+  setYearScope(start);
+}
+function renderYearSelect(){
+  const sel=document.getElementById('yearSelect');
+  if(!sel) return;
+  const years=availableYears();
+  sel.innerHTML = years.map(y=>`<option value="${y}">${y}</option>`).join('') + (years.length>1?'<option value="all">Todos</option>':'');
+  sel.value = (getYearScope()==='all' && years.length<=1) ? String(years[0]||'') : getYearScope();
+}
+function changeYear(value){
+  setYearScope(value);
+  try{ localStorage.setItem(YEAR_KEY,value); }catch(e){}
+  matchTableVisible=PAGE_SIZE; weeklyVisible=WEEK_PAGE_SIZE; honoursVisible=HONOURS_PAGE; honourSeason='all';
+  renderAll();
+}
+
 function renderAll(){
+  renderYearSelect();
   populateCompetitionFilter();
   renderHero(); renderTeams(); renderStats(); renderHonours(); renderWeekly(); renderChips(); renderMatchTable(); renderNflTable();
   const src=document.getElementById('dataSource');
@@ -286,7 +334,9 @@ function renderAll(){
 async function init(){
   initTheme();
   await loadMatches();
+  initYearScope();
   renderAll();
+  document.getElementById('yearSelect')?.addEventListener('change',e=>changeYear(e.target.value));
   const rerender=()=>{ matchTableVisible=PAGE_SIZE; renderMatchTable(); };
   ['searchInput'].forEach(id=>document.getElementById(id).addEventListener('input',rerender));
   ['sortSelect','competitionFilter','scopeFilter','titleFilter'].forEach(id=>document.getElementById(id).addEventListener('change',rerender));
@@ -298,7 +348,9 @@ async function init(){
   });
   document.getElementById('verMasBtn').addEventListener('click',()=>{ matchTableVisible+=PAGE_SIZE; renderMatchTable(); });
   document.getElementById('weeklyMoreBtn').addEventListener('click',()=>{ weeklyVisible+=WEEK_PAGE_SIZE; renderWeekly(); });
-  document.getElementById('honoursMoreBtn').addEventListener('click',()=>{ honoursExpanded=!honoursExpanded; renderHonours(); });
+  document.getElementById('honoursMoreBtn').addEventListener('click',()=>{ honoursVisible+=HONOURS_PAGE; renderHonours(); });
+  document.getElementById('honourSeason').addEventListener('change',e=>{ honourSeason=e.target.value; honoursVisible=HONOURS_PAGE; renderHonours(); });
+  document.getElementById('honourOrder').addEventListener('change',e=>{ honourOrder=e.target.value; renderHonours(); });
   document.querySelectorAll('#weeklyToggles [data-series]').forEach(btn=>{
     btn.addEventListener('click',()=>{
       const k=btn.dataset.series; weeklySeriesState[k]=!weeklySeriesState[k];

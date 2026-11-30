@@ -37,6 +37,7 @@
       <a class="nav__link nav__link--admin" href="partidos.html">Gestión</a>
     </nav>
     <div class="topbar__tools">
+      <label class="year-pill" title="Año de las estadísticas"><span>Año</span><select id="yearSelect" aria-label="Año de las estadísticas"></select></label>
       <div class="theme-switch" role="group" aria-label="Tema de color">
         <button type="button" data-theme-btn="noche">Noche</button>
         <button type="button" data-theme-btn="gris">Gris</button>
@@ -81,9 +82,15 @@
   <section class="section" id="titulos">
     <div class="section__head">
       <h2 class="section__title">Torneos</h2>
-      <p class="section__note">Campeonatos, finales perdidas, eliminaciones y torneos que siguen en juego.</p>
+      <p class="section__note">Cada torneo es una temporada: La Liga 2025-2026 y La Liga 2026-2027 cuentan por separado.</p>
     </div>
-    <div class="ledger-sum" id="ledgerSummary"></div>
+    <div class="honour-bar">
+      <div class="chips" id="honourChips" role="group" aria-label="Filtrar torneos"></div>
+      <div class="honour-bar__tools">
+        <select class="select" id="honourSeason" aria-label="Temporada"><option value="all">Todas las temporadas</option></select>
+        <select class="select" id="honourOrder" aria-label="Orden"><option value="asc">Cronológico (más antiguo primero)</option><option value="desc">Más reciente primero</option></select>
+      </div>
+    </div>
     <div class="honours" id="honourGrid"></div>
     <div class="more-row"><button class="btn btn-ghost hidden" id="honoursMoreBtn" type="button">Ver todos los torneos</button></div>
   </section>

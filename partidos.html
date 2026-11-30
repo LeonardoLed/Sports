@@ -88,8 +88,8 @@
   <div class="card admin-panel" data-admin-panel id="matchFormPanel">
     <div class="admin-head">
       <div>
-        <h2>Nuevo marcador</h2>
-        <p>El resultado (ganó, empató, perdió) se calcula solo con el marcador del partido.</p>
+        <h2 id="matchFormTitle">Nuevo marcador</h2>
+        <p id="matchFormHint">El resultado (ganó, empató, perdió) se calcula solo con el marcador del partido.</p>
       </div>
     </div>
     <div class="form-grid">
@@ -104,11 +104,13 @@
           <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option>
           <option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
         </select></div>
-      <div class="field"><label for="f_estadio">Estadio</label><input id="f_estadio" placeholder="Ej. Santiago Bernabéu" type="text"></div>
-      <div class="field"><label for="f_ciudad">Ciudad</label><input id="f_ciudad" placeholder="Ej. Madrid" type="text"></div>
+      <div class="field"><label for="f_anio">Año</label><input id="f_anio" max="2100" min="2000" placeholder="2026" type="number"></div>
+      <div class="field"></div>
+      <div class="field field--2"><label for="f_estadio">Estadio</label><input id="f_estadio" placeholder="Ej. Santiago Bernabéu" type="text"></div>
+      <div class="field field--2"><label for="f_ciudad">Ciudad</label><input id="f_ciudad" placeholder="Ej. Madrid" type="text"></div>
 
       <div class="form-section">Competición</div>
-      <div class="field field--2"><label for="f_torneo">Torneo</label><input id="f_torneo" list="torneoOptions" placeholder="Ej. La Liga" type="text"><datalist id="torneoOptions"></datalist><span class="hint">Usa el mismo nombre cada vez para que el torneo se agrupe bien.</span></div>
+      <div class="field field--2"><label for="f_torneo">Torneo</label><input id="f_torneo" list="torneoOptions" placeholder="Ej. La Liga" type="text"><datalist id="torneoOptions"></datalist><span class="hint">Se guardará como: <b id="torneoPreview">—</b> (la temporada se agrega sola según la fecha)</span></div>
       <div class="field field--2"><label for="f_fase">Fase o jornada</label><input id="f_fase" placeholder="Ej. Jornada 20, Cuartos de Final" type="text"></div>
       <div class="field field--4"><label class="check"><input id="f_internacional" type="checkbox"> Partido internacional (entre países o ligas distintas)</label></div>
 
@@ -133,6 +135,7 @@
       <div class="callout">No hace falta que sea una final. Si el equipo quedó eliminado en octavos o ya no puede ganar la liga, marca el partido que lo dejó fuera y elige <b>Eliminado</b>. También puedes cambiarlo después desde <b>Estado de los torneos</b>.</div>
 
       <div class="form-actions">
+        <button class="btn btn-ghost hidden" id="cancelEditBtn" type="button">Cancelar edición</button>
         <button class="btn btn-ghost" id="clearBtn" type="button">Limpiar</button>
         <button class="btn btn-primary" id="addBtn" type="button">Agregar marcador</button>
       </div>
@@ -167,13 +170,19 @@
     </div>
   </div>
 
-  <!-- Últimos partidos -->
+  <!-- Partidos: buscar, editar, eliminar -->
   <div class="card admin-panel" data-admin-panel id="recentPanel">
     <div class="admin-head">
       <div>
-        <h2>Últimos partidos</h2>
-        <p>Los 15 más recientes de todos los equipos. Si te equivocas en uno, elimínalo y vuelve a capturarlo.</p>
+        <h2>Partidos</h2>
+        <p>Busca cualquier partido por equipo, rival, torneo o fase. <strong>Editar</strong> carga el partido en el formulario de arriba y, al guardar, <strong>actualiza la base de datos</strong>.</p>
       </div>
+    </div>
+    <div class="toolbar">
+      <label class="search">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+        <input id="matchSearch" type="text" placeholder="Ej. AEK, Tampa Bay, NFL, Jornada 4" aria-label="Buscar partidos">
+      </label>
     </div>
     <div class="table-wrap">
       <table class="tbl ledger">
@@ -181,6 +190,7 @@
         <tbody id="recentTableBody"></tbody>
       </table>
     </div>
+    <div class="table-foot"><span id="recentCount"></span><button class="btn btn-ghost btn-sm" id="recentMoreBtn" type="button">Ver más</button></div>
   </div>
 
   <!-- Respaldo -->

@@ -83,18 +83,75 @@ function toggleOutcomeField(){
   if(on) suggestOutcome();
 }
 
-async function handleAdd(){
+/* ---------- Alta y edición de partidos ---------- */
+let editingId = null;        // id del partido que se está editando (null = alta nueva)
+let recentVisible = 15;
+
+function currentYear(){ return new Date().getFullYear(); }
+function formYear(){ const y=Number(document.getElementById('f_anio').value); return y>=2000&&y<=2100 ? y : currentYear(); }
+
+// Muestra cómo quedará el nombre del torneo con su temporada.
+function updateTorneoPreview(){
+  const raw=document.getElementById('f_torneo').value.trim();
+  const mes=Number(document.getElementById('f_mes').value);
+  document.getElementById('torneoPreview').textContent = raw ? withSeason(canonicalTournamentName(raw),{mes,year:formYear()}) : '—';
+}
+
+function setEditMode(match){
+  editingId = match ? match.id : null;
+  document.getElementById('matchFormTitle').textContent = match ? 'Editar partido' : 'Nuevo marcador';
+  document.getElementById('matchFormHint').textContent = match
+    ? 'Estás editando un partido existente. Al guardar se actualiza en la base de datos.'
+    : 'El resultado (ganó, empató, perdió) se calcula solo con el marcador del partido.';
+  document.getElementById('addBtn').textContent = match ? 'Guardar cambios' : 'Agregar marcador';
+  document.getElementById('cancelEditBtn').classList.toggle('hidden',!match);
+  document.getElementById('matchFormPanel').classList.toggle('is-editing',Boolean(match));
+}
+
+function populateForm(m){
+  const set=(id,v)=>{ document.getElementById(id).value = (v===null||v===undefined) ? '' : v; };
+  set('f_team',m.team); updateFieldLabels();
+  set('f_rival',m.rival); set('f_rivalCountry',m.rivalCountry);
+  set('f_venueSide',m.venueSide||'home');
+  set('f_dia',m.dia); set('f_mes',m.mes); set('f_anio',m.year||2026);
+  set('f_estadio',m.estadio); set('f_ciudad',m.ciudad);
+  set('f_torneo',m.torneo); set('f_fase',m.fase);
+  document.getElementById('f_internacional').checked=Boolean(m.internacional);
+  set('f_gf',m.gf); set('f_gc',m.gc);
+  set('f_aggLocal',m.aggregateLocal); set('f_aggVisit',m.aggregateVisit);
+  set('f_penLocal',m.penaltyLocal); set('f_penVisit',m.penaltyVisit);
+  document.getElementById('f_extraTime').checked=Boolean(m.extraTime);
+  const o=matchOutcome(m);
+  document.getElementById('f_esTitulo').checked=Boolean(o);
+  outcomeTouched=true;
+  if(o) set('f_tituloResultado',o);
+  toggleOutcomeField(); updateResultPreview(); updateTorneoPreview();
+}
+
+function startEdit(id){
+  const m=matches.find(x=>x.id===id);
+  if(!m){ toast('Ese partido ya no existe'); return; }
+  setEditMode(m); populateForm(m);
+  document.getElementById('matchFormPanel').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cancelEdit(){ setEditMode(null); clearForm(); }
+
+async function handleSave(){
   const val=id=>document.getElementById(id).value;
-  const team=val('f_team'), rival=val('f_rival').trim(), dia=Number(val('f_dia')), mes=Number(val('f_mes'));
-  const torneo=val('f_torneo').trim(), fase=val('f_fase').trim(), estadio=val('f_estadio').trim(), ciudad=val('f_ciudad').trim();
+  const team=val('f_team'), rival=val('f_rival').trim(), dia=Number(val('f_dia')), mes=Number(val('f_mes')), year=formYear();
+  const fase=val('f_fase').trim(), estadio=val('f_estadio').trim(), ciudad=val('f_ciudad').trim();
   const rivalCountry=val('f_rivalCountry').trim(), venueSide=val('f_venueSide');
   const internacional=document.getElementById('f_internacional').checked;
   const extraTime=document.getElementById('f_extraTime').checked;
   const gf=val('f_gf'), gc=val('f_gc');
   const num=id=>val(id)===''?null:Number(val(id));
+  // El nombre final lleva su temporada (La Liga 2025-2026, NFL Temporada 2026-2027…)
+  const torneo=withSeason(canonicalTournamentName(val('f_torneo')),{mes,year});
 
   if(!rival||gf===''||gc===''||!dia){ toast('Falta rival, día o marcador'); return; }
-  if(dia>MONTH_LENGTHS[mes-1]){ toast(`${MONTHS[mes]} solo tiene ${MONTH_LENGTHS[mes-1]} días`); return; }
+  const febDays = (year%4===0&&(year%100!==0||year%400===0)) ? 29 : 28;
+  const maxDay = mes===2 ? febDays : MONTH_LENGTHS[mes-1];
+  if(dia>maxDay){ toast(`${MONTHS[mes]} de ${year} solo tiene ${maxDay} días`); return; }
   if(Number(gf)<0||Number(gc)<0){ toast('El marcador no puede ser negativo'); return; }
 
   const esCierre=document.getElementById('f_esTitulo').checked;
@@ -105,10 +162,9 @@ async function handleAdd(){
   const followedCountry=TEAMS[team].type==='Selección'?TEAMS[team].name:(TEAMS[team].country||'');
   const originLocal=internacional?(away?(rivalCountry||'—'):(followedCountry||'—')):'—';
   const originVisit=internacional?(away?(followedCountry||'—'):(rivalCountry||'—')):'—';
-  const match={
-    id:'u_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),
-    team, dia, mes, rival, torneo, fase, estadio, ciudad, sede:'',
-    gf:Number(gf), gc:Number(gc), resultado:computeResult(Number(gf),Number(gc)), userAdded:true,
+  const fields={
+    team, dia, mes, year, rival, torneo, fase, estadio, ciudad,
+    gf:Number(gf), gc:Number(gc), resultado:computeResult(Number(gf),Number(gc)),
     localName:away?rival:teamName, visitName:away?teamName:rival,
     localScore:away?Number(gc):Number(gf), visitScore:away?Number(gf):Number(gc),
     originLocal, originVisit, rivalCountry, internacional, venueSide,
@@ -116,51 +172,68 @@ async function handleAdd(){
     penaltyLocal:num('f_penLocal'), penaltyVisit:num('f_penVisit'), extraTime,
     ...outcomeFields(outcome), tournamentId:esCierre?normalizeKey(torneo):null,
   };
+
   try{
     // Un torneo solo puede tener UN partido de cierre: se limpian los anteriores.
     if(esCierre && isCompetitiveTournament(torneo)){
       const key=tournamentKey(team,torneo);
-      for(const m of matches.filter(x=>x.team===team && tournamentKey(x.team,x.torneo)===key && isTitleMatchRecord(x))){
+      for(const m of matches.filter(x=>x.id!==editingId && x.team===team && tournamentKey(x.team,x.torneo)===key && isTitleMatchRecord(x))){
         await MatchService.update(m.id,{...outcomeFields('en_curso'),tournamentId:null});
       }
     }
-    await MatchService.add(normalizedMatch(match,null));
+    if(editingId){
+      await MatchService.update(editingId,fields);
+      toast('Partido actualizado en la base de datos ✓');
+    }else{
+      await MatchService.add(normalizedMatch({id:'u_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),sede:'',userAdded:true,...fields},null));
+      toast('Marcador agregado ✓');
+    }
   }catch(e){ console.error(e); toast('No se pudo guardar: '+e.message); return; }
-  renderAll(); toast('Marcador agregado ✓'); clearForm();
+  setEditMode(null); clearForm(); renderAll();
 }
 
 function clearForm(){
   ['f_rival','f_rivalCountry','f_dia','f_torneo','f_fase','f_estadio','f_ciudad','f_gf','f_gc','f_aggLocal','f_aggVisit','f_penLocal','f_penVisit'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f_anio').value=currentYear();
   ['f_esTitulo','f_internacional','f_extraTime'].forEach(id=>document.getElementById(id).checked=false);
   document.getElementById('f_venueSide').value='home';
   document.getElementById('f_tituloResultado').value='campeon';
-  outcomeTouched=false; toggleOutcomeField(); updateResultPreview();
+  outcomeTouched=false; toggleOutcomeField(); updateResultPreview(); updateTorneoPreview();
 }
 
-/* ---------- Últimos partidos ---------- */
+/* ---------- Partidos: búsqueda, edición y borrado ---------- */
 function renderRecentTable(){
   const body=document.getElementById('recentTableBody');
-  const rows=matches.slice().sort((a,b)=>byDateDesc(a,b)||String(b.id).localeCompare(String(a.id))).slice(0,15);
-  if(!rows.length){ body.innerHTML='<tr><td class="empty" colspan="9">Todavía no hay partidos.</td></tr>'; return; }
-  body.innerHTML=rows.map(m=>{
+  const q=(document.getElementById('matchSearch').value||'').trim().toLowerCase();
+  const all=matches.slice().sort((a,b)=>byDateDesc(a,b)||String(b.id).localeCompare(String(a.id)));
+  const rows=q ? all.filter(m=>`${TEAMS[m.team]?.name||''} ${m.rival} ${m.localName} ${m.visitName} ${m.torneo} ${m.fase} ${m.estadio||''} ${m.ciudad||''} ${m.dia} ${MONTHS[m.mes]||''} ${m.year}`.toLowerCase().includes(q)) : all;
+  const countEl=document.getElementById('recentCount'), moreBtn=document.getElementById('recentMoreBtn');
+  if(!rows.length){ body.innerHTML='<tr><td class="empty" colspan="9">No hay partidos que coincidan.</td></tr>'; countEl.textContent=''; moreBtn.classList.add('hidden'); window.AdminAuthUI?.refreshWriteControls(); return; }
+  const visible=rows.slice(0,recentVisible);
+  countEl.textContent=`Mostrando ${visible.length} de ${rows.length} partidos`;
+  moreBtn.classList.toggle('hidden',visible.length>=rows.length);
+  body.innerHTML=visible.map(m=>{
     const t=TEAMS[m.team]||{}, away=m.venueSide==='away';
     const me=mteamHtml({name:t.name,logoHtml:teamLogoSlot(m.team),me:true});
     const rival=rivalCellHtml(m.rival);
     const o=matchOutcome(m);
     return `<tr>
       <td><span class="dot-team" style="--c:${escapeAttr(teamStripe(t))}" title="${escapeAttr(t.name||'')}"></span></td>
-      <td class="date">${m.dia} ${MONTHS[m.mes]}</td>
+      <td class="date">${m.dia} ${MONTHS[m.mes]} ${m.year}</td>
       <td>${away?rival:me}</td><td class="score">${formatMatchScore(m)}</td><td>${away?me:rival}</td>
       <td><div class="stack"><strong>${escapeHtml(m.torneo||'—')}</strong><small>${escapeHtml(m.fase||'—')}</small></div></td>
       <td><span class="res res--${resClass(m.resultado)}">${resLabel(m.resultado)}</span></td>
       <td>${o?`<span class="badge badge--${o}">${escapeHtml(outcomeLabel({outcome:o,closing:m}))}</span>`:''}</td>
-      <td><button class="btn btn-sm btn-danger del-btn" data-id="${escapeAttr(m.id)}" type="button">Eliminar</button></td></tr>`;
+      <td style="white-space:nowrap;text-align:right"><button class="btn btn-sm match-edit-btn" data-id="${escapeAttr(m.id)}" type="button">Editar</button>
+        <button class="btn btn-sm btn-danger del-btn" data-id="${escapeAttr(m.id)}" type="button">Eliminar</button></td></tr>`;
   }).join('');
+  body.querySelectorAll('.match-edit-btn').forEach(btn=>btn.addEventListener('click',()=>startEdit(btn.dataset.id)));
   body.querySelectorAll('.del-btn').forEach(btn=>btn.addEventListener('click',async()=>{
     if(!confirm('¿Eliminar este partido? No se puede deshacer.')) return;
-    try{ await MatchService.remove(btn.dataset.id); renderAll(); toast('Partido eliminado'); }
+    try{ await MatchService.remove(btn.dataset.id); if(editingId===btn.dataset.id) cancelEdit(); renderAll(); toast('Partido eliminado'); }
     catch(e){ console.error(e); toast('No se pudo eliminar: '+e.message); }
   }));
+  window.AdminAuthUI?.refreshWriteControls();
 }
 
 function renderAll(){
@@ -176,14 +249,20 @@ async function init(){
   fillTeamSelect();
   await loadMatches();
   await window.AdminAuthUI?.init();
+  document.getElementById('f_anio').value=currentYear();
   renderAll();
   document.getElementById('f_gf').addEventListener('input',()=>{ updateResultPreview(); suggestOutcome(); });
   document.getElementById('f_gc').addEventListener('input',()=>{ updateResultPreview(); suggestOutcome(); });
   document.getElementById('f_fase').addEventListener('input',suggestOutcome);
+  ['f_torneo','f_anio'].forEach(id=>document.getElementById(id).addEventListener('input',updateTorneoPreview));
+  document.getElementById('f_mes').addEventListener('change',updateTorneoPreview);
   document.getElementById('f_tituloResultado').addEventListener('change',()=>{ outcomeTouched=true; });
   document.getElementById('f_esTitulo').addEventListener('change',toggleOutcomeField);
-  document.getElementById('addBtn').addEventListener('click',handleAdd);
-  document.getElementById('clearBtn').addEventListener('click',clearForm);
+  document.getElementById('addBtn').addEventListener('click',handleSave);
+  document.getElementById('clearBtn').addEventListener('click',()=>{ setEditMode(null); clearForm(); });
+  document.getElementById('cancelEditBtn').addEventListener('click',cancelEdit);
+  document.getElementById('matchSearch').addEventListener('input',()=>{ recentVisible=15; renderRecentTable(); });
+  document.getElementById('recentMoreBtn').addEventListener('click',()=>{ recentVisible+=15; renderRecentTable(); });
   initWeeksAdmin();
 }
 init();

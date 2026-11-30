@@ -387,8 +387,6 @@ barca: 'logos/rivales/fcbarcelona.png',
 
 "NEOM": "logos/rivales/NEOM.png",
 "NEOM SC": "logos/rivales/NEOM.png",
-"Al-Sadd SC" :  "logos/rivales/al_saad.png",
-"Al Sadd" :  "logos/rivales/al_saad.png",
 
 "Al Ahli": "logos/rivales/al_ahli_saudi.png",
 "Al Ahli Saudi": "logos/rivales/al_ahli_saudi.png",
@@ -550,7 +548,12 @@ barca: 'logos/rivales/fcbarcelona.png',
 'Shakhtar Donetsk': 'logos/rivales/shakhtar.png',
 
 'AEK Athens': 'logos/rivales/atenas.png',
-'AEK Atenas': 'logos/rivales/atenas.png'
+'AEK Atenas': 'logos/rivales/atenas.png',
+
+'Al-Sadd SC': 'logos/rivales/al_sadd.png',
+'Al-Sadd': 'logos/rivales/al_sadd.png',
+'Al Sadd': 'logos/rivales/al_sadd.png',
+'Al Sadd SC': 'logos/rivales/al_sadd.png'
 
 };
 

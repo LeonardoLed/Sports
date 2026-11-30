@@ -30,7 +30,7 @@ test('tournament status derives from matches only',()=>{
   const start=state.indexOf('function buildTournamentLedger');
   const end=state.indexOf('\nfunction ',start+10);
   const fn=state.slice(start,end);
-  assert(fn.includes('matches.forEach'));
+  assert(fn.includes('scopedMatches().forEach'));
   assert(!fn.includes('titleOverrides'));
   assert(!fn.includes('TOURNAMENTS_CONFIG'));
 });
@@ -44,7 +44,7 @@ for(const [src,name] of dynamicFunctions){
   test(`${name} consumes live matches`,()=>{
     const start=src.indexOf(`function ${name}`); assert(start>=0,`${name} not found`);
     const next=src.indexOf('\nfunction ',start+10); const fn=src.slice(start,next<0?src.length:next);
-    assert(/matches|overallStats|buildTournamentLedger|buildWeeklyData|statsForTeam/.test(fn),`${name} does not consume live data`);
+    assert(/matches|scopedMatches|overallStats|buildTournamentLedger|buildWeeklyData|statsForTeam/.test(fn),`${name} does not consume live data`);
     assert(!fn.includes('SEED_MATCHES'),`${name} references seed directly`);
   });
 }

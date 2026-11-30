@@ -16,7 +16,8 @@ window.MatchService={
   update:async(id,changes)=>{
     const idx=matches.findIndex(m=>m.id===id);
     if(idx<0) throw new Error('El partido ya no existe.');
-    const next={...matches[idx],...changes};
+    let next={...matches[idx],...changes};
+    if(typeof normalizedMatch==='function') next=normalizedMatch(next,null);
     if(window.DatabaseService?.isConfigured()) await DatabaseService.upsertMatch(next);
     matches[idx]=next;
     await persist();

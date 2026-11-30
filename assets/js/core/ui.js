@@ -27,6 +27,27 @@ function initials(value){
 }
 
 /* ---------- logos ---------- */
+// Un logo casi negro sobre transparente desaparece en los temas oscuros. Al cargar cada
+// imagen se mide su luminosidad y, si es muy oscura, se marca con .is-dark-logo para
+// darle un respaldo claro (solo se ve en Noche/Color). Funciona con logos nuevos sin tocar nada.
+function logoLuminance(img){
+  try{
+    const c=document.createElement('canvas'); c.width=c.height=24;
+    const x=c.getContext('2d',{willReadFrequently:true});
+    x.drawImage(img,0,0,24,24);
+    const d=x.getImageData(0,0,24,24).data; let sum=0,n=0;
+    for(let i=0;i<d.length;i+=4){ if(d[i+3]>200){ sum+=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; n++; } }
+    return n ? sum/n/255 : 1;
+  }catch(e){ return 1; }   // imagen "contaminada" (file://) o vacía: no se marca
+}
+function markLogo(img){
+  if(!img.naturalWidth || img.dataset.lum) return;
+  const l=logoLuminance(img);
+  img.dataset.lum=l.toFixed(2);
+  img.classList.toggle('is-dark-logo', l<0.2);
+}
+document.addEventListener('load',e=>{ if(e.target.tagName==='IMG') markLogo(e.target); },true);
+
 function logoImgHtml(src,name,cls){
   const fallback=escapeHtml(initials(name));
   if(!src) return `<span class="${cls}"><span>${fallback}</span></span>`;

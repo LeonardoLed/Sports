@@ -131,6 +131,9 @@ function normalizedMatch(raw, seed){
   // Quien pasa o pierde una eliminatoria se registra en el estado del torneo,
   // no aquí: un 1-0 a favor es una victoria aunque la serie se pierda en el global.
   m.resultado=computeResult(m.gf,m.gc);
+  // Año del partido (los datos semilla no lo traen: son de 2026) y torneo con temporada.
+  m.year=Number(m.year)||2026;
+  m.torneo=withSeason(canonicalTournamentName(m.torneo),m);
   // Origins belong exclusively to fixtures explicitly marked international.
   // Domestic matches must never display inferred countries, even if the team
   // catalogue or an older seed row contains that information.
@@ -367,12 +370,50 @@ function venueLabel(m){
    Así no hace falta ninguna columna nueva en la base de datos y un
    torneo perdido sin final tiene su propio estado.
    ========================================================= */
+/* =========================================================
+   TEMPORADAS: todo torneo lleva su año en el nombre
+
+   Criterio (el mismo que usas):
+     - Torneos de temporada europea / de liga: del 1 de agosto al 31 de julio.
+       Antes de agosto pertenece a la temporada que empezó el año anterior:
+       La Liga en marzo de 2026 es "La Liga 2025-2026"; en septiembre de 2026,
+       "La Liga 2026-2027".
+     - Torneos de año calendario (Mundial, Clausura/Apertura, CONCACAF
+       Champions Cup, Leagues Cup, amistosos, Fecha FIFA): solo el año, "2026".
+   Si el nombre ya trae un año, no se toca. Es idempotente.
+   ========================================================= */
+const CALENDAR_YEAR_RX = /concacaf champions|leagues cup|copa am[eé]rica|copa oro|gold cup|preparaci[oó]n|amistoso|fecha fifa|mundial|world cup|clausura|apertura/i;
+function hasYear(name){ return /\b(19|20)\d{2}\b/.test(String(name||'')); }
+function seasonStartYear(m){ const y=Number(m.year)||2026; return Number(m.mes)>=8 ? y : y-1; }
+function seasonLabelFor(torneo,m){
+  if(CALENDAR_YEAR_RX.test(String(torneo||''))) return String(Number(m.year)||2026);
+  const a=seasonStartYear(m); return `${a}-${a+1}`;
+}
+function withSeason(torneo,m){
+  const t=String(torneo||'').trim();
+  if(!t || t==='Sin competición' || hasYear(t)) return t;
+  return `${t} ${seasonLabelFor(t,m)}`;
+}
+// Corrige erratas conocidas en el nombre (conserva el año si ya lo traía).
+function canonicalTournamentName(name){
+  let t=String(name||'').trim().replace(/\s+/g,' ');
+  t=t.replace(/^NFL\s+Temporad\w*/i,'NFL Temporada');
+  t=t.replace(/^UEFA\s+Champ\w*\s+League/i,'UEFA Champions League');
+  return t;
+}
+// Temporada de un torneo a partir de su nombre: "2025-2026", "2026" o "" si no tiene.
+function seasonOfName(name){
+  const m=String(name||'').match(/\b((?:19|20)\d{2})(?:\s*[-–/]\s*((?:19|20)\d{2}))?\b/);
+  if(!m) return '';
+  return m[2] ? `${m[1]}-${m[2]}` : m[1];
+}
+
 const NON_COMPETITIVE_RX = /amistoso|preparaci[oó]n|fecha fifa|friendly/i;
 function isCompetitiveTournament(name){
   const n=String(name||'').trim();
   return Boolean(n) && n!=='Sin competición' && !NON_COMPETITIVE_RX.test(n);
 }
-function matchDateKey(m){ return Number(m.mes)*100+Number(m.dia); }
+function matchDateKey(m){ return (Number(m.year)||2026)*10000+Number(m.mes)*100+Number(m.dia); }
 function byDateAsc(a,b){ return matchDateKey(a)-matchDateKey(b); }
 function byDateDesc(a,b){ return matchDateKey(b)-matchDateKey(a); }
 
@@ -404,7 +445,7 @@ function tournamentKey(team,torneo){ return `${team}::${normalizeKey(torneo)}`; 
 // Un registro por (equipo, torneo), del más reciente al más antiguo.
 function buildTournamentLedger(){
   const map=new Map();
-  matches.forEach(m=>{
+  scopedMatches().forEach(m=>{
     if(!isCompetitiveTournament(m.torneo)) return;
     const key=tournamentKey(m.team,m.torneo);
     if(!map.has(key)) map.set(key,{key,team:m.team,torneo:m.torneo,matches:[]});
@@ -426,7 +467,7 @@ function buildTournamentLedger(){
 function outcomeLabel(t){
   if(t.outcome==='campeon') return 'Campeón';
   if(t.outcome==='subcampeon') return 'Subcampeón';
-  if(t.outcome==='eliminado') return /jornada/i.test(t.closing?.fase||'') ? 'Torneo perdido' : 'Eliminado';
+  if(t.outcome==='eliminado') return /jornada|week|semana/i.test(t.closing?.fase||'') ? 'Torneo perdido' : 'Eliminado';
   return 'En curso';
 }
 function honoursFromLedger(ledger){
@@ -513,6 +554,23 @@ function shortWeekLabel(label){ const m=/(\d+)/.exec(label||''); return m ? 'S'+
    victorias incluyen NFL) EXCEPTO lo que solo existe en el fútbol:
    goles, diferencia de goles, porterías a cero y partidos sin marcar.
    ========================================================= */
+/* =========================================================
+   ALCANCE POR AÑO
+
+   Todas las estadísticas, torneos y semanas leen `scopedMatches()`:
+   si hay un año elegido (2026, 2027…) solo cuentan los partidos de ese
+   año calendario; con 'all' cuentan todos. Los torneos se ven "como
+   estaban al terminar ese año": un torneo cuyo cierre cae en un año
+   posterior aparece en curso. La página de Gestión nunca cambia el
+   alcance, así que ahí se ve y se edita todo.
+   ========================================================= */
+let yearScope='all';
+function setYearScope(y){ yearScope=(y===undefined||y===null||y==='all')?'all':String(y); }
+function getYearScope(){ return yearScope; }
+function availableYears(){ return [...new Set(matches.map(m=>Number(m.year)||2026))].sort((a,b)=>b-a); }
+function scopedMatches(){ return yearScope==='all' ? matches : matches.filter(m=>String(Number(m.year)||2026)===yearScope); }
+function scopeHasManyYears(){ return yearScope==='all' && availableYears().length>1; }
+
 function sportOf(m){ return TEAMS[m.team]?.sport || 'futbol'; }
 function isFootballMatch(m){ return sportOf(m)==='futbol'; }
 function isNflMatch(m){ return sportOf(m)==='nfl'; }
@@ -545,14 +603,14 @@ function footballStats(rows){
 }
 function overallStats(){
   return {
-    all: recordOf(matches),
-    football: footballStats(matches),
-    nfl: recordOf(matches.filter(isNflMatch)),
+    all: recordOf(scopedMatches()),
+    football: footballStats(scopedMatches()),
+    nfl: recordOf(scopedMatches().filter(isNflMatch)),
   };
 }
 
 function statsForTeam(teamId){
-  const rows = matches.filter(m=>m.team===teamId);
+  const rows = scopedMatches().filter(m=>m.team===teamId);
   const s = recordOf(rows);
   s.gf = sumField(rows,'gf'); s.gc = sumField(rows,'gc');   // goles (fútbol) o puntos (NFL)
   s.diff = s.gf - s.gc;
@@ -563,16 +621,19 @@ function statsForTeam(teamId){
 }
 
 function buildWeeklyData(){
+  const rows = scopedMatches();
+  const multi = new Set(rows.map(m=>Number(m.year)||2026)).size>1;   // varios años: la semana 5 de 2026 y la de 2027 van aparte
   const byKey = {};
-  matches.forEach(m=>{
+  rows.forEach(m=>{
+    const y = Number(m.year)||2026;
     const def = findWeekDef(m.mes, m.dia);
     // Si el partido no cae en ninguna semana definida (p.ej. porque aún
     // no se ha dado de alta esa semana), lo agrupamos con la vieja
     // fórmula de calendario como respaldo temporal y lo marcamos como
     // "isAuto" para que la UI avise que esa semana falta por definir.
-    const key = def ? def.id : `auto_${weekOfYear(m.mes,m.dia)}`;
+    const key = `${y}_${def ? def.id : 'auto_'+weekOfYear(m.mes,m.dia)}`;
     if(!byKey[key]){
-      byKey[key] = { key, def, label: def ? def.label : `Semana ${weekOfYear(m.mes,m.dia)} (sin definir)`, matches:[], g:0, e:0, p:0 };
+      byKey[key] = { key, year:y, def, label: def ? def.label : `Semana ${weekOfYear(m.mes,m.dia)} (sin definir)`, matches:[], g:0, e:0, p:0 };
     }
     const bucket = byKey[key];
     bucket.matches.push(m);
@@ -584,8 +645,10 @@ function buildWeeklyData(){
     const days = w.matches.map(m=>dayOfYear(m.mes,m.dia));
     const pj = w.matches.length;
     const rangeLabel = w.def ? weekRangeLabel(w.def) : fmtDayRange(Math.min(...days), Math.max(...days));
-    const sortKey = w.def ? weekDefRange(w.def).start : Math.min(...days);
-    return {...w, pj, pct:pj?Math.round((w.g/pj)*100):0, rangeLabel, shortLabel:shortWeekLabel(w.label), isAuto:!w.def, sortKey};
+    const start = w.def ? weekDefRange(w.def).start : Math.min(...days);
+    const label = multi ? `${w.label} · ${w.year}` : w.label;
+    const shortLabel = shortWeekLabel(w.label) + (multi ? ` '${String(w.year).slice(2)}` : '');
+    return {...w, label, pj, pct:pj?Math.round((w.g/pj)*100):0, rangeLabel, shortLabel, isAuto:!w.def, sortKey:w.year*1000+start};
   }).sort((a,b)=>a.sortKey-b.sortKey);
 }
 function smoothPath(pts){
@@ -623,4 +686,4 @@ function escapeHtml(value=''){
 }
 function escapeAttr(value=''){ return escapeHtml(value); }
 function setSafeText(element,value){ if(element) element.textContent=String(value??''); }
-window.SportsCore={exportLedger,importLedgerFile,overallStats,buildTournamentLedger,escapeHtml,storageEnvelope,STORAGE_SCHEMA_VERSION,dataSource:()=>matchDataSource};
+window.SportsCore={exportLedger,importLedgerFile,setYearScope,scopedMatches,availableYears,overallStats,buildTournamentLedger,escapeHtml,storageEnvelope,STORAGE_SCHEMA_VERSION,dataSource:()=>matchDataSource};
