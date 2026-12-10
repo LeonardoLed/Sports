@@ -379,6 +379,8 @@ barca: 'logos/rivales/fcbarcelona.png',
 "FK Neftchi Fergana" :  "logos/rivales/neftchi.png",
 "Pakhtakor Tashkent" : "logos/rivales/pakhtakor.png",
 
+"Al-Gharafa SC" : "logos/rivales/gharafa.png",
+
 
 
 
