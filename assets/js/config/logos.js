@@ -215,8 +215,8 @@ barca: 'logos/rivales/fcbarcelona.png',
   "Levante": "logos/rivales/levante.png",
   "Levante UD": "logos/rivales/levante.png",
   
-  "Real Avila CF": "logos/rivales/avila.png",
-  "Real Avila": "logos/rivales/avila.png",
+  "Real Ávila CF": "logos/rivales/avila.png",
+  "Real Ávila": "logos/rivales/avila.png",
   "CE Europa": "logos/rivales/ce_europa.png",
 
   // ===== LIGA MX =====
