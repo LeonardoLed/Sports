@@ -214,6 +214,10 @@ barca: 'logos/rivales/fcbarcelona.png',
 
   "Levante": "logos/rivales/levante.png",
   "Levante UD": "logos/rivales/levante.png",
+  
+  "Real Avila CF": "logos/rivales/avila.png",
+  "Real Avila": "logos/rivales/avila.png",
+  "CE Europa": "logos/rivales/ce_europa.png",
 
   // ===== LIGA MX =====
 "América": "logos/rivales/america.png",
@@ -547,6 +551,7 @@ barca: 'logos/rivales/fcbarcelona.png',
 'Roma': 'logos/rivales/roma.png',
 
 'Arsenal': 'logos/rivales/arsenal.png',
+'FC Arsenal': 'logos/rivales/arsenal.png',
 'Shakhtar Donetsk': 'logos/rivales/shakhtar.png',
 
 'AEK Athens': 'logos/rivales/atenas.png',
