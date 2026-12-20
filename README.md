@@ -67,6 +67,21 @@ Todos los logos (`logos/equipos`, `logos/rivales`, `logos/torneos`) están en un
 python3 tools/normalize_logos.py logos/rivales/nuevo.png   # requiere: pip install pillow
 ```
 
+## Origen de equipos y rivales
+
+En los partidos internacionales, bajo el nombre de cada equipo se muestra:
+
+- **Club** → su **país** (Arsenal: `Inglaterra`, Al-Gharafa: `Catar`).
+- **Selección** → su **federación y región** (Portugal: `UEFA · Europa`, México: `CONCACAF · América del Norte`).
+
+El catálogo está en `assets/js/data/origins.js` (países, federaciones, regiones y clubes) y lo usan la página y el SQL. Para agregar un club nuevo se agrega a la lista de su país y se regenera el SQL:
+
+```bash
+node tools/generate_origins_sql.js
+```
+
+Un club que el catálogo no conozca se resuelve escribiendo su **país** en Gestión (el formulario muestra "Se mostrará como…"). En Supabase, ejecutar `supabase/fix_origenes_pais_federacion.sql`: actualiza `rival_country`, `local_origin` y `visitor_origin` solo de partidos internacionales y devuelve la lista de rivales pendientes.
+
 ## Gestión
 
 - **Editar partidos**: en el panel "Partidos" se busca un partido y **Editar** lo carga en el formulario; al guardar se actualiza la base de datos.

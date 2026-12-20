@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('p
 const r=f=>fs.readFileSync(path.join(__dirname,'..','assets/js',f),'utf8');
 const normalizeKeySrc=`function normalizeKey(v){return String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\bfc\\b|\\bsc\\b|\\bclub\\b/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');}`;
 const ctx={console}; ctx.window=ctx; vm.createContext(ctx);
-vm.runInContext(r('data/sports-data.js')+'\n'+normalizeKeySrc+'\n'+r('core/state.js')+`
+vm.runInContext(r('data/sports-data.js')+'\n'+r('data/origins.js')+'\n'+normalizeKeySrc+'\n'+r('core/state.js')+`
 function load(list){ matches=list.map(m=>normalizedMatch(m,m)); weekDefs=DEFAULT_WEEK_DEFS.map(w=>({...w})); }
 load(SEED_MATCHES);`,ctx);
 const run=code=>vm.runInContext(code,ctx);
@@ -58,19 +58,58 @@ test('dayOfYear no acepta fechas imposibles',()=>{
   assert.strictEqual(run('dayOfYear(6,31)'),run('dayOfYear(6,30)'));
 });
 
-test('ubicación: México = América del Norte, salvo en el Mundial (federación)',()=>{
-  assert.strictEqual(run(`originLabel('México','CONCACAF Champions Cup')`),'América del Norte');
-  assert.strictEqual(run(`originLabel('México','Partido de Preparación')`),'América del Norte');
-  assert.strictEqual(run(`originLabel('México','Copa Mundial FIFA USA-MEX-CAN 2026')`),'CONCACAF');
-  assert.strictEqual(run(`originLabel('Inglaterra','Copa Mundial FIFA USA-MEX-CAN 2026')`),'UEFA');
-  assert.strictEqual(run(`originLabel('Europa','Copa Mundial FIFA USA-MEX-CAN 2026')`),'UEFA');
-  assert.strictEqual(run(`originLabel('UEFA','Copa Mundial FIFA USA-MEX-CAN 2026')`),'UEFA');
-  assert.strictEqual(run(`originLabel('España','UEFA Champions League 2025-2026')`),'Europa');
-  assert.strictEqual(run(`originLabel('Arabia Saudita','AFC Champions League Two')`),'Asia');
-  assert.strictEqual(run(`originLabel('Corea del Sur','Copa Mundial FIFA USA-MEX-CAN 2026')`),'AFC');
-  assert.strictEqual(run(`originLabel('NFC Este','NFL Temporada')`),'NFC Este');
-  assert.strictEqual(run(`originLabel('—','x')`),'');
+const origin=(team,rival,country='')=>run(`rivalOriginInfo(${JSON.stringify(team)},${JSON.stringify(rival)},${JSON.stringify(country)}).text`);
+test('origen: un CLUB muestra su PAÍS',()=>{
+  assert.strictEqual(origin('real_madrid','Arsenal'),'Inglaterra');
+  assert.strictEqual(origin('real_madrid','AEK Atenas'),'Grecia');
+  assert.strictEqual(origin('real_madrid','Bayer Munich'),'Alemania');
+  assert.strictEqual(origin('al_nassr','Al-Gharafa SC'),'Catar');
+  assert.strictEqual(origin('al_nassr','Al-Sadd SC'),'Catar');
+  assert.strictEqual(origin('al_nassr','Gamba Osaka'),'Japón');
+  assert.strictEqual(origin('pumas','San Diego'),'Estados Unidos');
+  assert.strictEqual(origin('pumas','Cruz Azul'),'México');
+  assert.strictEqual(origin('cowboys','Tampa Bay Buccaneers'),'Estados Unidos');
 });
+test('origen: una SELECCIÓN muestra FEDERACIÓN · REGIÓN',()=>{
+  assert.strictEqual(origin('sel_mex','Inglaterra'),'UEFA · Europa');
+  assert.strictEqual(origin('sel_mex','Corea del Sur'),'AFC · Asia');
+  assert.strictEqual(origin('sel_mex','Sudáfrica'),'CAF · África');
+  assert.strictEqual(origin('sel_mex','Ecuador'),'CONMEBOL · América del Sur');
+  assert.strictEqual(origin('sel_mex','Panamá'),'CONCACAF · América Central');
+  assert.strictEqual(origin('sel_mex','Australia'),'AFC · Oceanía');
+  assert.strictEqual(origin('sel_por','México'),'CONCACAF · América del Norte');
+  assert.strictEqual(origin('sel_por','Estados Unidos'),'CONCACAF · América del Norte');
+  assert.strictEqual(origin('sel_por','RD Congo'),'CAF · África');
+});
+test('origen: el equipo que sigo (México selección = CONCACAF · América del Norte)',()=>{
+  assert.strictEqual(run(`trackedOrigin('sel_mex')`),'CONCACAF · América del Norte');
+  assert.strictEqual(run(`trackedOrigin('sel_por')`),'UEFA · Europa');
+  assert.strictEqual(run(`trackedOrigin('real_madrid')`),'España');
+  assert.strictEqual(run(`trackedOrigin('al_nassr')`),'Arabia Saudita');
+  assert.strictEqual(run(`trackedOrigin('pumas')`),'México');
+});
+test('origen: variantes de escritura y club desconocido con país capturado',()=>{
+  assert.strictEqual(origin('sel_mex','Aleamania'),'UEFA · Europa');
+  assert.strictEqual(origin('al_nassr','Club Nuevo FC','Qatar'),'Catar');
+  assert.strictEqual(origin('real_madrid','Club Desconocido'),'');
+});
+test('origen: todos los rivales de los datos semilla quedan resueltos',()=>{
+  const sin=run(`SEED_MATCHES.filter(m=>m.team!=='cowboys').filter(m=>!rivalOriginInfo(m.team,m.rival,m.rivalCountry).text).map(m=>m.team+':'+m.rival).filter((v,i,a)=>a.indexOf(v)===i).join(', ')`);
+  assert.strictEqual(sin,'');
+});
+test('catálogo: ningún club ni país se repite con distinto país',()=>{
+  const dup=run(`(()=>{const seen={},bad=[];Object.entries(CLUB_COUNTRIES).forEach(([c,l])=>l.forEach(n=>{const k=normalizeKey(n);if(seen[k]&&seen[k]!==c)bad.push(n);seen[k]=c;}));return bad.join(',')})()`);
+  assert.strictEqual(dup,'');
+  const dc=run(`(()=>{const seen={},bad=[];COUNTRY_GROUPS.forEach(g=>g.countries.forEach(n=>{const k=normalizeKey(n);if(seen[k])bad.push(n);seen[k]=1;}));return bad.join(',')})()`);
+  assert.strictEqual(dc,'');
+});
+test('un partido internacional muestra el origen nuevo; uno nacional no muestra nada',()=>{
+  run(`load([{id:'o1',team:'real_madrid',dia:9,mes:12,year:2026,rival:'Arsenal',torneo:'UEFA Champions League',fase:'Fase Liga 6',gf:4,gc:2,venueSide:'away',internacional:true},{id:'o2',team:'real_madrid',dia:1,mes:3,year:2026,rival:'Getafe',torneo:'La Liga',fase:'J1',gf:1,gc:0,venueSide:'home'}])`);
+  assert.strictEqual(run(`matches[0].originLocal+'|'+matches[0].originVisit`),'Inglaterra|España');
+  assert.strictEqual(run(`matches[1].originLocal+'|'+matches[1].originVisit`),'—|—');
+  run('load(SEED_MATCHES)');
+});
+
 
 const label=(torneo,mes,year)=>run(`withSeason(canonicalTournamentName(${JSON.stringify(torneo)}),{mes:${mes},year:${year}})`);
 test('temporada: antes de agosto es la que empezó el año anterior',()=>{

@@ -13,6 +13,7 @@ node tests/origin-persistence.test.js
 node tests/domestic-origin-visibility.test.js
 node tests/tournament-logo.test.js
 node tests/stats-logic.test.js
+node tools/generate_origins_sql.js --check
 python tests/seed-integrity.py
 node --check assets/js/services/database-service.js
 node --check assets/js/services/match-service.js

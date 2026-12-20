@@ -226,7 +226,7 @@ function renderChips(){
 function dateLabel(m){ return `${m.dia} ${MONTHS[m.mes]||''}${scopeHasManyYears()?' '+m.year:''}`; }
 function ledgerTeamCell(name,origin,m){
   const followed = name===TEAMS[m.team]?.name;
-  const sub = m.internacional===true && origin && origin!=='—' ? originLabel(origin,m.torneo) : '';
+  const sub = m.internacional===true && origin && origin!=='—' ? origin : '';
   return mteamHtml({name, logoHtml: followed?teamLogoSlot(m.team):rivalLogoSlot(name), sub, me:followed});
 }
 function renderMatchTable(){
@@ -276,7 +276,7 @@ function renderNflTable(){
     return `<tr>
       <td>${teamLogoSlot(m.team)}</td>
       <td class="date">${escapeHtml(dateLabel(m))}</td>
-      <td>${rivalCellHtml(m.rival, m.internacional===true?originLabel(origin,m.torneo):'')}</td>
+      <td>${rivalCellHtml(m.rival, m.internacional===true?origin:'')}</td>
       <td class="${venueLabel(m)==='—'?'muted':''}">${escapeHtml(venueLabel(m))}</td>
       <td>${escapeHtml(m.torneo)}${m.fase?' · '+escapeHtml(m.fase):''}</td>
       <td class="score">${formatMatchScore(m)}</td>

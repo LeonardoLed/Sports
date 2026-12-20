@@ -137,19 +137,18 @@ function normalizedMatch(raw, seed){
   // Origins belong exclusively to fixtures explicitly marked international.
   // Domestic matches must never display inferred countries, even if the team
   // catalogue or an older seed row contains that information.
-  const followed=TEAMS[m.team]||{};
-  const followedCountry=followed.type==='Selección' ? followed.name : (followed.country||'');
-  const rivalCountry=(m.rivalCountry||'').trim();
   const missingOrigin=v=>!v || v==='—';
   if(m.internacional===true){
-    if(away){
-      if(missingOrigin(m.originLocal)) m.originLocal=rivalCountry||'—';
-      if(missingOrigin(m.originVisit)) m.originVisit=followedCountry||'—';
-    }else{
-      if(missingOrigin(m.originLocal)) m.originLocal=followedCountry||'—';
-      if(missingOrigin(m.originVisit)) m.originVisit=rivalCountry||'—';
-    }
+    const own=trackedOrigin(m.team);
+    const rv=rivalOriginInfo(m.team,m.rival,m.rivalCountry);
+    if(rv.country && !String(m.rivalCountry||'').trim()) m.rivalCountry=rv.country;
+    // el catálogo manda; si no conoce al rival se conserva lo que ya estuviera guardado
+    const rivalText=stored=>rv.text || (missingOrigin(stored) ? (String(m.rivalCountry||'').trim()||'—') : stored);
+    const ownText=stored=>own || (missingOrigin(stored) ? '—' : stored);
+    if(away){ m.originLocal=rivalText(m.originLocal); m.originVisit=ownText(m.originVisit); }
+    else    { m.originLocal=ownText(m.originLocal);   m.originVisit=rivalText(m.originVisit); }
   }else{
+    // Los partidos nacionales nunca muestran origen.
     m.originLocal='—';
     m.originVisit='—';
   }
@@ -161,40 +160,54 @@ function normalizedMatch(raw, seed){
 }
 
 /* =========================================================
-   UBICACIÓN / ORIGEN DE EQUIPOS Y RIVALES (solo presentación)
+   ORIGEN DE EQUIPOS Y RIVALES
 
-   Los datos guardan lo que se capturó (un país, una región o una
-   federación). Al mostrarlo se unifica con esta regla:
-     - Mundial: prevalece la FEDERACIÓN (UEFA, CONCACAF, CAF, AFC, CONMEBOL, OFC).
-     - Cualquier otro torneo: se muestra la REGIÓN
-       (México y Estados Unidos -> "América del Norte", España -> "Europa", etc.).
-   Un origen que no se reconoce (p. ej. "NFC Este") se muestra tal cual.
-   Para sumar países nuevos basta agregarlos a la lista de su región.
+   Regla (el catálogo vive en data/origins.js y es el mismo que usa el SQL):
+     - CLUB       -> su PAÍS                      ("Inglaterra")
+     - SELECCIÓN  -> su FEDERACIÓN y REGIÓN       ("UEFA · Europa")
+   Se calcula al normalizar cada partido internacional, así la página se ve
+   bien aunque la base de datos aún no tenga los valores corregidos.
    ========================================================= */
-const ORIGIN_GROUPS = [
-  {region:'América del Norte', federation:'CONCACAF', names:['México','Estados Unidos','USA','EE.UU.','Canadá','Norteamérica','América del Norte','CONCACAF']},
-  {region:'América Central',   federation:'CONCACAF', names:['Panamá','Costa Rica','Honduras','Guatemala','El Salvador','Jamaica','Haití','Curazao','América Central']},
-  {region:'América del Sur',   federation:'CONMEBOL', names:['Colombia','Ecuador','Chile','Brasil','Argentina','Uruguay','Paraguay','Perú','Bolivia','Venezuela','América del Sur','Sudamérica','CONMEBOL']},
-  {region:'Europa',            federation:'UEFA',     names:['España','Portugal','Inglaterra','Francia','Alemania','Aleamania','Italia','Bélgica','Croacia','República Checa','Países Bajos','Suiza','Turquía','Escocia','Gales','Austria','Dinamarca','Serbia','Polonia','Ucrania','Suecia','Noruega','Europa','UEFA']},
-  {region:'Asia',              federation:'AFC',      names:['Arabia Saudita','Japón','Corea del Sur','Qatar','Emiratos Árabes Unidos','Turkmenistán','Turkemenistán','Uzbekistán','Irán','Irak','China','Jordania','Asia','AFC']},
-  {region:'África',            federation:'CAF',      names:['Sudáfrica','Nigeria','RD Congo','Marruecos','Egipto','Senegal','Argelia','Túnez','Ghana','Camerún','Costa de Marfil','África','CAF']},
-  {region:'Oceanía',           federation:'AFC',      names:['Australia','Oceanía']},   // Australia compite en la AFC
-  {region:'Oceanía',           federation:'OFC',      names:['Nueva Zelanda','OFC']},
-];
-let _originIndex=null;
-function originIndex(){
-  if(_originIndex) return _originIndex;
-  _originIndex={};
-  ORIGIN_GROUPS.forEach(g=>g.names.forEach(n=>{ _originIndex[normalizeKey(n)]=g; }));
-  return _originIndex;
+let _geoIdx=null, _clubIdx=null;
+function originIndexes(){
+  if(_geoIdx) return {geo:_geoIdx,club:_clubIdx};
+  _geoIdx={}; _clubIdx={};
+  (typeof COUNTRY_GROUPS!=='undefined'?COUNTRY_GROUPS:[]).forEach(g=>g.countries.forEach(c=>{
+    _geoIdx[normalizeKey(c)]={country:c,federation:g.federation,region:g.region};
+  }));
+  Object.entries(typeof COUNTRY_ALIAS!=='undefined'?COUNTRY_ALIAS:{}).forEach(([alias,canon])=>{
+    const g=_geoIdx[normalizeKey(canon)]; if(g) _geoIdx[normalizeKey(alias)]=g;
+  });
+  Object.entries(typeof CLUB_COUNTRIES!=='undefined'?CLUB_COUNTRIES:{}).forEach(([country,clubs])=>clubs.forEach(c=>{
+    _clubIdx[normalizeKey(c)]=country;
+  }));
+  return {geo:_geoIdx,club:_clubIdx};
 }
-function isWorldCup(torneo){ return /mundial|world cup/i.test(String(torneo||'')); }
-function originLabel(origin,torneo){
-  const raw=String(origin||'').trim();
-  if(!raw || raw==='—') return '';
-  const g=originIndex()[normalizeKey(raw)];
-  if(!g) return raw;
-  return isWorldCup(torneo) ? g.federation : g.region;
+// País (con su federación y región) a partir de cualquier forma de escribirlo; null si no se conoce.
+function geoOfCountry(name){
+  const k=normalizeKey(name); if(!k) return null;
+  return originIndexes().geo[k]||null;
+}
+function clubCountry(name){ return originIndexes().club[normalizeKey(name)]||''; }
+function federationText(g){ return g ? `${g.federation} · ${g.region}` : ''; }
+
+// Origen del equipo que sigo: país (club) o federación y región (selección).
+function trackedOrigin(teamId){
+  const t=TEAMS[teamId]; if(!t) return '';
+  if(t.type==='Selección') return federationText(geoOfCountry(t.name));
+  if(t.sport==='nfl') return 'Estados Unidos';
+  return (geoOfCountry(t.country)||{}).country || t.country || '';
+}
+// Origen del rival: {text} es lo que se muestra; {country} el país que se guarda.
+function rivalOriginInfo(teamId,rival,rivalCountryInput){
+  const t=TEAMS[teamId]||{};
+  const fromInput=geoOfCountry(rivalCountryInput);
+  if(t.type==='Selección'){                       // rival = otra selección: el nombre ES el país
+    const g=geoOfCountry(rival)||fromInput;
+    return g ? {text:federationText(g), country:g.country} : {text:'',country:String(rivalCountryInput||'').trim()};
+  }
+  const country=clubCountry(rival) || (fromInput&&fromInput.country) || '';
+  return {text:country, country:country||String(rivalCountryInput||'').trim()};
 }
 
 function storageEnvelope(){

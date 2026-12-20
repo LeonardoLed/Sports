@@ -50,7 +50,7 @@ function fillTeamSelect(){
   sel.innerHTML=Object.entries(TEAMS).map(([id,t])=>`<option value="${escapeAttr(id)}">${escapeHtml(t.name)}${t.sport==='nfl'?' (NFL)':''}</option>`).join('');
   sel.addEventListener('change',updateFieldLabels);
   updateFieldLabels();
-  const countries=['España','México','Arabia Saudita','Portugal','Estados Unidos','Inglaterra','Francia','Alemania','Italia','Bélgica','Croacia','Colombia','Chile','Ecuador','Panamá','Sudáfrica','Nigeria','Uzbekistán','Corea del Sur','Australia','Marruecos','Japón'];
+  const countries=(typeof COUNTRY_GROUPS!=='undefined'?COUNTRY_GROUPS:[]).flatMap(g=>g.countries).sort((x,y)=>x.localeCompare(y,'es'));
   document.getElementById('rivalCountryOptions').innerHTML=countries.map(c=>`<option value="${escapeAttr(c)}"></option>`).join('');
 }
 function updateFieldLabels(){
@@ -97,6 +97,17 @@ function updateTorneoPreview(){
   document.getElementById('torneoPreview').textContent = raw ? withSeason(canonicalTournamentName(raw),{mes,year:formYear()}) : '—';
 }
 
+// Cómo se mostrará el origen del rival: país si es club, federación y región si es selección.
+function updateRivalPreview(){
+  const team=document.getElementById('f_team').value;
+  const rival=document.getElementById('f_rival').value.trim();
+  const country=document.getElementById('f_rivalCountry').value.trim();
+  const out=document.getElementById('rivalOriginPreview');
+  if(!rival){ out.textContent='—'; return; }
+  const rv=rivalOriginInfo(team,rival,country);
+  out.textContent = rv.text || 'no reconocido: escribe el país del rival';
+}
+
 function setEditMode(match){
   editingId = match ? match.id : null;
   document.getElementById('matchFormTitle').textContent = match ? 'Editar partido' : 'Nuevo marcador';
@@ -125,7 +136,7 @@ function populateForm(m){
   document.getElementById('f_esTitulo').checked=Boolean(o);
   outcomeTouched=true;
   if(o) set('f_tituloResultado',o);
-  toggleOutcomeField(); updateResultPreview(); updateTorneoPreview();
+  toggleOutcomeField(); updateResultPreview(); updateTorneoPreview(); updateRivalPreview();
 }
 
 function startEdit(id){
@@ -140,7 +151,7 @@ async function handleSave(){
   const val=id=>document.getElementById(id).value;
   const team=val('f_team'), rival=val('f_rival').trim(), dia=Number(val('f_dia')), mes=Number(val('f_mes')), year=formYear();
   const fase=val('f_fase').trim(), estadio=val('f_estadio').trim(), ciudad=val('f_ciudad').trim();
-  const rivalCountry=val('f_rivalCountry').trim(), venueSide=val('f_venueSide');
+  const rivalCountryInput=val('f_rivalCountry').trim(), venueSide=val('f_venueSide');
   const internacional=document.getElementById('f_internacional').checked;
   const extraTime=document.getElementById('f_extraTime').checked;
   const gf=val('f_gf'), gc=val('f_gc');
@@ -159,9 +170,11 @@ async function handleSave(){
   const outcome=esCierre?val('f_tituloResultado'):'en_curso';
 
   const teamName=TEAMS[team].name, away=venueSide==='away';
-  const followedCountry=TEAMS[team].type==='Selección'?TEAMS[team].name:(TEAMS[team].country||'');
-  const originLocal=internacional?(away?(rivalCountry||'—'):(followedCountry||'—')):'—';
-  const originVisit=internacional?(away?(followedCountry||'—'):(rivalCountry||'—')):'—';
+  // club -> país; selección -> federación y región (catálogo data/origins.js)
+  const own=trackedOrigin(team), rv=rivalOriginInfo(team,rival,rivalCountryInput);
+  const rivalCountry=rv.country||rivalCountryInput;
+  const originLocal=internacional?(away?(rv.text||rivalCountry||'—'):(own||'—')):'—';
+  const originVisit=internacional?(away?(own||'—'):(rv.text||rivalCountry||'—')):'—';
   const fields={
     team, dia, mes, year, rival, torneo, fase, estadio, ciudad,
     gf:Number(gf), gc:Number(gc), resultado:computeResult(Number(gf),Number(gc)),
@@ -198,7 +211,7 @@ function clearForm(){
   ['f_esTitulo','f_internacional','f_extraTime'].forEach(id=>document.getElementById(id).checked=false);
   document.getElementById('f_venueSide').value='home';
   document.getElementById('f_tituloResultado').value='campeon';
-  outcomeTouched=false; toggleOutcomeField(); updateResultPreview(); updateTorneoPreview();
+  outcomeTouched=false; toggleOutcomeField(); updateResultPreview(); updateTorneoPreview(); updateRivalPreview();
 }
 
 /* ---------- Partidos: búsqueda, edición y borrado ---------- */
@@ -254,6 +267,8 @@ async function init(){
   document.getElementById('f_gf').addEventListener('input',()=>{ updateResultPreview(); suggestOutcome(); });
   document.getElementById('f_gc').addEventListener('input',()=>{ updateResultPreview(); suggestOutcome(); });
   document.getElementById('f_fase').addEventListener('input',suggestOutcome);
+  ['f_rival','f_rivalCountry'].forEach(id=>document.getElementById(id).addEventListener('input',updateRivalPreview));
+  document.getElementById('f_team').addEventListener('change',updateRivalPreview);
   ['f_torneo','f_anio'].forEach(id=>document.getElementById(id).addEventListener('input',updateTorneoPreview));
   document.getElementById('f_mes').addEventListener('change',updateTorneoPreview);
   document.getElementById('f_tituloResultado').addEventListener('change',()=>{ outcomeTouched=true; });

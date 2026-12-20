@@ -96,7 +96,7 @@
       <div class="form-section">Partido</div>
       <div class="field"><label for="f_team">Equipo</label><select id="f_team"></select></div>
       <div class="field"><label for="f_rival">Rival</label><input id="f_rival" placeholder="Ej. FC Barcelona" type="text"></div>
-      <div class="field"><label for="f_rivalCountry">País del rival</label><input id="f_rivalCountry" list="rivalCountryOptions" placeholder="Ej. Estados Unidos" type="text"><datalist id="rivalCountryOptions"></datalist></div>
+      <div class="field"><label for="f_rivalCountry">País del rival</label><input id="f_rivalCountry" list="rivalCountryOptions" placeholder="Ej. Estados Unidos" type="text"><datalist id="rivalCountryOptions"></datalist><span class="hint">Se mostrará como: <b id="rivalOriginPreview">—</b></span></div>
       <div class="field"><label for="f_venueSide">Mi equipo juega de</label><select id="f_venueSide"><option value="home">Local</option><option value="away">Visitante</option></select></div>
       <div class="field"><label for="f_dia">Día</label><input id="f_dia" max="31" min="1" placeholder="14" type="number"></div>
       <div class="field"><label for="f_mes">Mes</label>
@@ -212,6 +212,7 @@
 <script defer src="assets/js/services/database-service.js"></script>
 <script defer src="assets/js/config/logos.js"></script>
 <script defer src="assets/js/data/sports-data.js"></script>
+<script defer src="assets/js/data/origins.js"></script>
 <script defer src="assets/js/core/state.js"></script>
 <script defer src="assets/js/services/match-service.js"></script>
 <script defer src="assets/js/core/ui.js"></script>
