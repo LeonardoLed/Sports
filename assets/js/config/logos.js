@@ -92,6 +92,7 @@ window.TOURNAMENT_LOGOS = {
   'Leagues Cup': 'logos/torneos/leagues_cup.png',
   'King\'s Cup': 'logos/torneos/king_cup.png',
   'Kings Cup': 'logos/torneos/king_cup.png',
+  'Saudi Super Cup 2026': 'logos/torneos/saudi_supercup.png',
 };
 
 // Foto de fondo para toda la página (tu foto de Cristiano Ronaldo).
